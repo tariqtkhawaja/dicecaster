@@ -21,12 +21,12 @@ describe('DiceRoller', () => {
 
   it('renders count +/- controls', () => {
     renderWithProvider(<DiceRoller />);
-    expect(screen.getByText('Count:')).toBeInTheDocument();
+    expect(screen.getByText('Count')).toBeInTheDocument();
   });
 
   it('renders modifier +/- controls', () => {
     renderWithProvider(<DiceRoller />);
-    expect(screen.getByText('Mod:')).toBeInTheDocument();
+    expect(screen.getByText('Mod')).toBeInTheDocument();
   });
 
   it('renders expression display', () => {

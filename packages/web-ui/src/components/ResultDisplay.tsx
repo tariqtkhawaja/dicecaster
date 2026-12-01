@@ -25,45 +25,46 @@ interface ResultDisplayProps {
 }
 
 export function ResultDisplay({ className }: ResultDisplayProps) {
-  const { lastResult, animation } = useRollResult();
+  const { lastResult, animation, requestSettle, registerSceneReady, unregisterSceneReady } = useRollResult();
   const { dieType, count } = useRollConfig();
   const reducedMotion = useReducedMotion();
   const isRolling = animation.phase === 'rolling';
 
   const handleSettled = useCallback(() => {
-    // Phase transition is handled by the RollProvider's timer.
-    // This callback is a no-op here because the physics settle detection
-    // runs in parallel with the existing auto-settle; when all dice sleep
-    // before the timer fires, the phase is already "settled" from the timer.
-  }, []);
+    requestSettle();
+  }, [requestSettle]);
 
   if (!lastResult && !isRolling) {
     return (
-      <div className={`text-gray-500 text-center py-8 ${className ?? ''}`.trim()}>
+      <div className={`flex items-center justify-center text-gray-500 text-center ${className ?? ''}`.trim()}>
         Press Roll to start
       </div>
     );
   }
 
   return (
-    <div className={`space-y-2 ${className ?? ''}`.trim()}>
+    <div className={`flex flex-col ${className ?? ''}`.trim()}>
       {isRolling && !reducedMotion ? (
-        <div style={{ width: '100%', minHeight: 300 }}>
-          <Suspense fallback={<div className="text-yellow-400 animate-pulse text-center py-8">Rolling...</div>}>
+        /* 3D canvas — fills available height */
+        <div className="flex-1 min-h-0">
+          <Suspense fallback={<div className="h-full flex items-center justify-center text-yellow-400 animate-pulse">Rolling...</div>}>
             <DiceScene
               dieType={dieType}
               count={count}
               dieValues={animation.dieValues}
               startedAt={animation.startedAt ?? Date.now()}
               onSettled={handleSettled}
+              onReady={registerSceneReady}
+              onUnmount={unregisterSceneReady}
             />
           </Suspense>
         </div>
       ) : (
-        <>
+        /* Settled results — centered in available space */
+        <div className="flex-1 flex flex-col items-center justify-center gap-2">
           {(lastResult || isRolling) && (
             <>
-              <div>
+              <div className="text-lg">
                 <span className="text-gray-400">Dice: </span>
                 <span className="font-bold">
                   {lastResult ? lastResult.dieValues.join(', ') : (isRolling ? '...' : '')}
@@ -78,7 +79,7 @@ export function ResultDisplay({ className }: ResultDisplayProps) {
               {lastResult && (
                 <div>
                   <span className="text-gray-400">Total: </span>
-                  <span className="font-bold text-green-400 text-xl">{lastResult.total}</span>
+                  <span className="font-bold text-green-400 text-2xl">{lastResult.total}</span>
                 </div>
               )}
               {isRolling && reducedMotion && (
@@ -86,7 +87,7 @@ export function ResultDisplay({ className }: ResultDisplayProps) {
               )}
             </>
           )}
-        </>
+        </div>
       )}
     </div>
   );

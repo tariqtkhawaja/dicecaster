@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef, useCallback, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Physics, RigidBody, CuboidCollider } from '@react-three/rapier';
@@ -12,6 +12,8 @@ interface DiceSceneProps {
   dieValues: number[];
   startedAt: number;
   onSettled: () => void;
+  onReady?: () => void;
+  onUnmount?: () => void;
 }
 
 // Floor + arena walls inside the physics world
@@ -40,7 +42,7 @@ function Arena() {
 function CameraSetup() {
   const { camera } = useThree();
   useEffect(() => {
-    camera.position.set(0, 8, 6);
+    camera.position.set(0, 5, 4);
     camera.lookAt(new THREE.Vector3(0, 0, 0));
   }, [camera]);
   return null;
@@ -114,11 +116,28 @@ function SceneContent({ dieType, count, dieValues, startedAt, onSettled }: DiceS
 }
 
 export function DiceScene(props: DiceSceneProps) {
+  const [ready, setReady] = useState(false);
+
+  // Signal ready once the canvas has rendered its first frame
+  useEffect(() => {
+    if (!ready) {
+      setReady(true);
+      props.onReady?.();
+    }
+  }, [ready, props.onReady]);
+
+  // Signal unmount
+  useEffect(() => {
+    return () => {
+      props.onUnmount?.();
+    };
+  }, [props.onUnmount]);
+
   return (
     <Canvas
       style={{ width: '100%', height: '100%' }}
-      camera={{ fov: 50, near: 0.1, far: 100 }}
-      dpr={[1, 1.5]}
+      camera={{ fov: 45, near: 0.1, far: 100 }}
+      dpr={[1, 2]}
       gl={{ alpha: true }}
     >
       <SceneContent {...props} />
