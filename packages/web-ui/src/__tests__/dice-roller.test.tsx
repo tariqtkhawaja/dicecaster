@@ -49,7 +49,7 @@ describe('DiceRoller', () => {
   it('increments count on + button click', () => {
     renderWithProvider(<DiceRoller />);
     const countButtons = screen.getAllByText('+');
-    const countPlus = countButtons[0];
+    const countPlus = countButtons[0]!;
     fireEvent.click(countPlus);
     expect(screen.getByText('2')).toBeInTheDocument();
   });

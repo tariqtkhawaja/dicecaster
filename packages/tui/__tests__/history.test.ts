@@ -51,7 +51,7 @@ describe('loadHistory', () => {
     const history = loadHistory();
     expect(history.version).toBe(1);
     expect(history.entries).toHaveLength(1);
-    expect(history.entries[0].expression).toBe('2d6+3');
+    expect(history.entries[0]?.expression).toBe('2d6+3');
   });
 
   it('returns empty history for corrupt JSON', () => {
@@ -110,9 +110,9 @@ describe('appendEntry', () => {
       total: 6,
     });
     expect(history.entries).toHaveLength(1);
-    expect(history.entries[0].expression).toBe('3d6');
-    expect(history.entries[0].id).toBeDefined();
-    expect(history.entries[0].timestamp).toBeDefined();
+    expect(history.entries[0]?.expression).toBe('3d6');
+    expect(history.entries[0]?.id).toBeDefined();
+    expect(history.entries[0]?.timestamp).toBeDefined();
   });
 
   it('adds new entry at the front (most recent first)', () => {
@@ -128,8 +128,8 @@ describe('appendEntry', () => {
       modifier: 0,
       total: 7,
     });
-    expect(history2.entries[0].expression).toBe('2d6');
-    expect(history2.entries[1].expression).toBe('1d20');
+    expect(history2.entries[0]?.expression).toBe('2d6');
+    expect(history2.entries[1]?.expression).toBe('1d20');
   });
 
   it('evicts oldest entries beyond 100 cap', () => {
@@ -143,7 +143,7 @@ describe('appendEntry', () => {
     }
     const history = loadHistory();
     expect(history.entries).toHaveLength(100);
-    expect(history.entries[0].expression).toBe('100d6');
-    expect(history.entries[99].expression).toBe('1d6');
+    expect(history.entries[0]?.expression).toBe('100d6');
+    expect(history.entries[99]?.expression).toBe('1d6');
   });
 });

@@ -405,7 +405,7 @@ describe('HistoryAdapter integration', () => {
     await new Promise(r => setTimeout(r, 50));
     expect(savedEntries).toHaveLength(1);
     expect(savedEntries[0]).toHaveLength(1);
-    expect(savedEntries[0][0].expression).toMatch(/\d+[Dd]\d+/);
+    expect(savedEntries[0]?.[0]?.expression).toMatch(/\d+[Dd]\d+/);
   });
 
   it('saves history via adapter on clear', () => {

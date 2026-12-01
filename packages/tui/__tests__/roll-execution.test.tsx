@@ -22,7 +22,7 @@ describe('executeRoll', () => {
     const values = rollDice('D6', 3);
     const modifier = -2;
     const total = values.reduce((s, v) => s + v, 0) + modifier;
-    expect(total).toBe(values[0] + values[1] + values[2] + modifier);
+    expect(total).toBe((values[0] ?? 0) + (values[1] ?? 0) + (values[2] ?? 0) + modifier);
     // Verify ResultDisplay renders correctly with negative modifier
     const { lastFrame } = render(
       <ResultDisplay result={{ expression: '3d6-2', dieValues: values, modifier, total }} />

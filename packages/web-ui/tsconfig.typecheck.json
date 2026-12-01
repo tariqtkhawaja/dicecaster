@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "lib": ["es2022", "dom"],
+    "moduleResolution": "bundler",
+    "module": "ESNext",
+    "types": ["node", "jest", "@testing-library/jest-dom"]
+  },
+  "include": ["src"]
+}
