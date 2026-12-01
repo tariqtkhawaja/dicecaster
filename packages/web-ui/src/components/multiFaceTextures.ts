@@ -74,7 +74,17 @@ export function mergeCoplanarFaces(geometry: THREE.BufferGeometry): {
   geometry: THREE.BufferGeometry;
   groupCenters: THREE.Vector3[];
 } {
-  const index = geometry.getIndex()!;
+  // Platonic solid geometries are non-indexed — build an index by treating
+  // each consecutive vertex triple as one triangle.
+  let indexed = geometry;
+  if (!geometry.getIndex()) {
+    const pos = geometry.getAttribute('position');
+    const indexArr: number[] = [];
+    for (let i = 0; i < pos.count; i++) indexArr.push(i);
+    geometry.setIndex(indexArr);
+    indexed = geometry;
+  }
+  const index = indexed.getIndex()!;
   const pos = geometry.getAttribute('position');
   const triCount = index.count / 3;
 

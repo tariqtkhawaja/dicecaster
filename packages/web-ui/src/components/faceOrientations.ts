@@ -50,9 +50,15 @@ function buildPlatonicOrientations(
   sides: number,
 ): readonly FaceOrientation[] {
   const pos = baseGeo.getAttribute('position');
-  const index = baseGeo.getIndex();
-  if (!index) throw new Error('requires indexed geometry');
-
+  let index = baseGeo.getIndex();
+  if (!index) {
+    // Platonic solid geometries are non-indexed — build an index treating
+    // each consecutive vertex triple as one triangle (same as mergeCoplanarFaces).
+    const indexArr: number[] = [];
+    for (let i = 0; i < pos.count; i++) indexArr.push(i);
+    baseGeo.setIndex(indexArr);
+    index = baseGeo.getIndex()!;
+  }
   const triCount = index.count / 3;
   const faceNormals = new Map<string, { normal: THREE.Vector3; count: number }>();
 
