@@ -28,11 +28,11 @@ jobs:
       - name: Install Playwright browsers
         run: pnpm --filter @dicecaster/e2e exec playwright install --with-deps chromium
 
-      - name: Typecheck
-        run: pnpm typecheck
-
       - name: Build
         run: pnpm build
+
+      - name: Typecheck
+        run: pnpm typecheck
 
       - name: Unit tests
         run: pnpm test
