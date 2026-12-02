@@ -1,4 +1,5 @@
 import React from 'react';
+import { Text } from 'ink';
 import { render } from 'ink-testing-library';
 import { RollProvider, useRollConfig } from '@dicecaster/react';
 import { Spinner } from '../src/components/Spinner.js';
@@ -9,12 +10,9 @@ describe('RollContext', () => {
     function Consumer() {
       const { dieType, count, modifier, expression } = useRollConfig();
       return (
-        <div>
-          <span>{dieType}</span>
-          <span>{count}</span>
-          <span>{modifier}</span>
-          <span>{expression}</span>
-        </div>
+        <Text>
+          {dieType} {count} {modifier} {expression}
+        </Text>
       );
     }
 
@@ -30,7 +28,7 @@ describe('RollContext', () => {
   it('shows default count of 1', () => {
     function Consumer() {
       const { count } = useRollConfig();
-      return <span>{count}</span>;
+      return <Text>{count}</Text>;
     }
 
     const { lastFrame } = render(

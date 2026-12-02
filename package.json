@@ -6,6 +6,7 @@
     "name": "Tariq Khawaja"
   },
   "version": "1.0.0",
+  "packageManager": "pnpm@9.1.1",
   "engines": {
     "node": ">=20"
   },
