@@ -5,7 +5,7 @@ import { Spinner } from '../src/components/Spinner.js';
 import { RollExpression } from '../src/components/RollExpression.js';
 
 describe('RollContext', () => {
-  it('provides default roll state', () => {
+  it('provides default roll state', async () => {
     function Consumer() {
       const { dieType, count, modifier, expression } = useRollConfig();
       return (
@@ -23,11 +23,12 @@ describe('RollContext', () => {
         <Consumer />
       </RollProvider>
     );
+    await new Promise((r) => setTimeout(r, 50));
     expect(lastFrame()).toContain('D4');
     expect(lastFrame()).toContain('1');
   });
 
-  it('shows default count of 1', () => {
+  it('shows default count of 1', async () => {
     function Consumer() {
       const { count } = useRollConfig();
       return <span>{count}</span>;
@@ -38,6 +39,7 @@ describe('RollContext', () => {
         <Consumer />
       </RollProvider>
     );
+    await new Promise((r) => setTimeout(r, 50));
     expect(lastFrame()).toContain('1');
   });
 });
