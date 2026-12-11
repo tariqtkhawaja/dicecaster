@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useRef, type ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { rollDice, getNumberOfSides } from '@dicecaster/core';
 import type {
   DieType,
@@ -86,15 +86,30 @@ export function RollProvider({
   const [lastResult, setLastResult] = useState<RollResult | null>(null);
   const [animation, setAnimation] = useState<AnimationState>(defaultAnimation);
 
-  // Track active settle timer so a new roll cancels the previous one
-  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Scene-ready guard: 3D scene signals when mounted; settle timer waits for it
   const sceneReadyRef = useRef(false);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelTimer = useCallback(() => {
+    if (settleTimer.current !== null) clearTimeout(settleTimer.current);
+    settleTimer.current = null;
+  }, []);
+  useEffect(() => cancelTimer, [cancelTimer]);
+
+  const requestSettle = useCallback(() => {
+    cancelTimer();
+    setAnimation(prev => prev.phase === "rolling" ? { ...prev, phase: "settled" } : prev);
+  }, [cancelTimer]);
+
+  // One cancellable fallback covers both scene loading and animation.
+  const scheduleFallback = useCallback((count: number) => {
+    cancelTimer();
+    const grace = sceneReadyRef.current ? 0 : 1000;
+    settleTimer.current = setTimeout(requestSettle, grace + 2000 + (count - 1) * 150);
+  }, [cancelTimer, requestSettle]);
 
   const registerSceneReady = useCallback(() => {
     sceneReadyRef.current = true;
-  }, []);
+    if (settleTimer.current !== null) scheduleFallback(animation.dieValues.length);
+  }, [scheduleFallback, animation.dieValues.length]);
 
   const unregisterSceneReady = useCallback(() => {
     sceneReadyRef.current = false;
@@ -117,35 +132,7 @@ export function RollProvider({
     [historyAdapter],
   );
 
-  // Current roll's startedAt timestamp (ref so callbacks can read it without deps)
-  const currentStartedAtRef = useRef<number | null>(null);
-
-  // Perform the settle transition
-  const doSettle = useCallback(() => {
-    const ts = currentStartedAtRef.current;
-    setAnimation(prev => prev.startedAt === ts
-      ? { ...prev, phase: "settled" }
-      : prev
-    );
-    settleTimerRef.current = null;
-    sceneReadyRef.current = false;
-  }, []);
-
-  // Request immediate settle (called by 3D scene when all dice sleep)
-  const requestSettle = useCallback(() => {
-    if (settleTimerRef.current !== null) {
-      clearTimeout(settleTimerRef.current);
-      settleTimerRef.current = null;
-    }
-    doSettle();
-  }, [doSettle]);
-
   const executeRoll = useCallback(() => {
-    // Cancel any pending settle timer from a previous roll
-    if (settleTimerRef.current !== null) {
-      clearTimeout(settleTimerRef.current);
-    }
-
     const sides = getNumberOfSides(dieType);
     const dieValues = rollDice(dieType, count);
     const total = dieValues.reduce((sum, v) => sum + v, 0) + modifier;
@@ -162,7 +149,7 @@ export function RollProvider({
 
     // Start rolling animation
     const startedAt = Date.now();
-    currentStartedAtRef.current = startedAt;
+
     setAnimation({
       phase: "rolling",
       dieValues,
@@ -170,35 +157,7 @@ export function RollProvider({
       startedAt,
     });
 
-    // Auto-settle after delay, but only once the 3D scene signals ready
-    const settleDelay = 2000 + (count - 1) * 150;
-    const startSettleTimer = () => {
-      settleTimerRef.current = setTimeout(doSettle, settleDelay);
-    };
-
-    if (sceneReadyRef.current) {
-      startSettleTimer();
-    } else {
-      // Poll for scene readiness, then start timer
-      const pollInterval = setInterval(() => {
-        if (sceneReadyRef.current) {
-          clearInterval(pollInterval);
-          startSettleTimer();
-        }
-      }, 50);
-      // Grace period: if no scene registers within 1s, assume no 3D scene and start timer anyway
-      const graceTimeout = setTimeout(() => {
-        clearInterval(pollInterval);
-        if (!sceneReadyRef.current) {
-          startSettleTimer();
-        }
-      }, 1000);
-      // Ultimate cleanup
-      setTimeout(() => {
-        clearInterval(pollInterval);
-        clearTimeout(graceTimeout);
-      }, settleDelay + 3000);
-    }
+    scheduleFallback(count);
 
     // Append to history
     const entry: HistoryEntry = {
@@ -212,13 +171,11 @@ export function RollProvider({
 
     setHistoryEntries(prev => {
       const updated = [entry, ...prev];
-      while (updated.length > maxHistory) {
-        updated.pop();
-      }
+      updated.splice(Math.max(0, maxHistory));
       persistHistory(updated);
       return updated;
     });
-  }, [dieType, count, modifier, expression, maxHistory, persistHistory, doSettle]);
+  }, [dieType, count, modifier, expression, maxHistory, persistHistory, scheduleFallback]);
 
   const clearHistory = useCallback(() => {
     setHistoryEntries([]);

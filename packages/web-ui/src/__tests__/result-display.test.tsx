@@ -33,18 +33,18 @@ describe('ResultDisplay', () => {
     expect(screen.getByText('Press Roll to start')).toBeInTheDocument();
   });
 
-  it('displays die values during rolling phase', () => {
+  it('settles immediately with reduced motion', () => {
     render(renderWithRoll());
     const rollBtn = screen.getByRole('button', { name: /roll/i });
     fireEvent.click(rollBtn);
-    expect(screen.getByText('Rolling...')).toBeInTheDocument();
+    expect(screen.getByText(/Total:/)).toBeInTheDocument();
+    expect(rollBtn).toBeEnabled();
   });
 
   it('shows settled total after animation completes', () => {
     render(renderWithRoll());
     const rollBtn = screen.getByRole('button', { name: /roll/i });
     fireEvent.click(rollBtn);
-    jest.advanceTimersByTime(3000);
     expect(screen.getByText(/Total:/)).toBeInTheDocument();
   });
 
@@ -57,7 +57,6 @@ describe('ResultDisplay', () => {
     );
     const rollBtn = screen.getByRole('button', { name: /roll/i });
     fireEvent.click(rollBtn);
-    jest.advanceTimersByTime(3000);
     expect(screen.getByText(/Modifier:/)).toBeInTheDocument();
   });
 });

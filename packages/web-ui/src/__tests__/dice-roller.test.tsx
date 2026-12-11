@@ -1,5 +1,5 @@
 import { jest } from '@jest/globals';
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { DiceRoller } from '../components/DiceRoller.js';
 import { renderWithProvider } from './test-utils.js';
 
@@ -59,7 +59,8 @@ describe('DiceRoller', () => {
     const rollBtn = screen.getByRole('button', { name: /roll/i });
     fireEvent.click(rollBtn);
     expect(rollBtn).toBeDisabled();
-    jest.runAllTimers();
+    act(() => { jest.runAllTimers(); });
+    expect(rollBtn).toBeEnabled();
     expect(screen.queryByText('Rolling...')).not.toBeInTheDocument();
   });
 

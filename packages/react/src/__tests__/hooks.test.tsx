@@ -187,6 +187,22 @@ describe('useRollResult', () => {
     expect(Number(utils.getByTestId('total').textContent)).toBeGreaterThanOrEqual(1);
   });
 
+  it('gives a replacement roll its own full animation window', () => {
+    jest.useFakeTimers();
+    try {
+      const utils = render(<RollProvider><ResultConsumer /></RollProvider>);
+      fireEvent.click(utils.getByText('roll'));
+      act(() => { jest.advanceTimersByTime(900); });
+      fireEvent.click(utils.getByText('roll'));
+      act(() => { jest.advanceTimersByTime(2100); });
+      expect(utils.getByTestId('phase').textContent).toBe('rolling');
+      act(() => { jest.advanceTimersByTime(900); });
+      expect(utils.getByTestId('phase').textContent).toBe('settled');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('transitions animation from rolling to settled', () => {
     jest.useFakeTimers();
     try {

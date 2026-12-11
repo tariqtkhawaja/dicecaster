@@ -1,146 +1,202 @@
-import { useEffect, useRef, useCallback, useState } from 'react';
-import * as THREE from 'three';
-import { Canvas, useThree } from '@react-three/fiber';
-import { Physics, RigidBody, CuboidCollider } from '@react-three/rapier';
-import type { DieType } from '@dicecaster/react';
-import { DieMesh } from './DieMesh';
-import { getSides } from './dieConfigs';
+import { useEffect, useMemo, useRef } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import * as T from 'three';
+import { makeModel } from './diceModel';
+import { splitValues } from './diceGeometry';
 
-interface DiceSceneProps {
-  dieType: DieType;
-  count: number;
-  dieValues: number[];
-  startedAt: number;
+interface Props {
+  sides: number;
+  values: number[];
+  rolling: boolean;
   onSettled: () => void;
-  onReady?: () => void;
-  onUnmount?: () => void;
 }
 
-// Floor + arena walls inside the physics world
-function Arena() {
-  return (
-    <>
-      <RigidBody type="fixed" position={[0, -0.5, 0]}>
-        <CuboidCollider args={[6, 0.5, 6]} />
-      </RigidBody>
-      <RigidBody type="fixed" position={[0, 2, -6]}>
-        <CuboidCollider args={[12, 4, 0.5]} />
-      </RigidBody>
-      <RigidBody type="fixed" position={[0, 2, 6]}>
-        <CuboidCollider args={[12, 4, 0.5]} />
-      </RigidBody>
-      <RigidBody type="fixed" position={[-6, 2, 0]}>
-        <CuboidCollider args={[0.5, 4, 12]} />
-      </RigidBody>
-      <RigidBody type="fixed" position={[6, 2, 0]}>
-        <CuboidCollider args={[0.5, 4, 12]} />
-      </RigidBody>
-    </>
+function shadowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gradient.addColorStop(0, '#00000beb');
+  gradient.addColorStop(0.45, '#00000ba0');
+  gradient.addColorStop(1, '#00000b00');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 128, 128);
+  return new T.CanvasTexture(canvas);
+}
+
+function Table({ sides, values, rolling, onSettled }: Props) {
+  const {
+    invalidate,
+    size: { width, height },
+  } = useThree();
+  const models = useMemo(
+    () =>
+      sides === 100
+        ? [makeModel(10, 'tens'), makeModel(10, 'units')]
+        : [makeModel(sides)],
+    [sides],
   );
-}
-
-function CameraSetup() {
-  const { camera } = useThree();
-  useEffect(() => {
-    camera.position.set(0, 5, 4);
-    camera.lookAt(new THREE.Vector3(0, 0, 0));
-  }, [camera]);
-  return null;
-}
-
-function Lights() {
-  return (
-    <>
-      <ambientLight intensity={0.4} color="#404040" />
-      <directionalLight position={[5, 8, 3]} intensity={1.2} />
-      <directionalLight position={[-3, 4, -2]} intensity={0.4} />
-    </>
+  const shadow = useMemo(shadowTexture, []);
+  useEffect(() => () => models.forEach((m) => m.dispose()), [models]);
+  useEffect(() => () => shadow.dispose(), [shadow]);
+  const group = useRef<T.Group>(null);
+  const preview = !values.length;
+  const dice = useMemo(
+    () =>
+      splitValues(sides, preview ? [sides] : values).map((value, i) => {
+        const model = models[i % models.length]!;
+        const target =
+          model.faces[sides === 100 ? value : value - 1]!.rotation.clone();
+        const seed = Math.random();
+        const tilt = preview ? 0.43 : sides === 6 ? 0.21 : 0.09;
+        target.premultiply(
+          new T.Quaternion().setFromEuler(
+            new T.Euler(
+              tilt,
+              -tilt * 0.7,
+              preview ? -0.16 : (seed - 0.5) * 0.46,
+            ),
+          ),
+        );
+        return {
+          model,
+          target,
+          seed,
+          axis: new T.Vector3(0.25 - seed, 0.95, 0.32).normalize(),
+          spin: new T.Quaternion(),
+        };
+      }),
+    [models, values, preview, sides],
   );
-}
-
-// Counts sleeping dice and triggers settled when all are asleep, with 5s fallback
-function useSettleDetection(count: number, startedAt: number, onSettled: () => void) {
-  const asleepCount = useRef(0);
-  const settledRef = useRef(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Reset on new roll
+  const start = useRef<number | null>(null);
   useEffect(() => {
-    asleepCount.current = 0;
-    settledRef.current = false;
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      if (!settledRef.current) {
-        settledRef.current = true;
-        onSettled();
+    start.current = null;
+    invalidate();
+  }, [dice, invalidate, rolling]);
+
+  useFrame(() => {
+    if (!group.current) return;
+    const now = performance.now();
+    start.current ??= now;
+    const pairs = sides === 100 ? 2 : 1;
+    const count = dice.length / pairs;
+    const cols = Math.min(
+      count,
+      Math.max(1, Math.ceil(Math.sqrt((count * width) / (height * pairs)))),
+    );
+    const rows = Math.ceil(count / cols);
+    const radius = Math.min(
+      preview ? 128 : 105,
+      width / (cols * pairs * 2.45),
+      height / (rows * 2.55),
+    );
+    const spacing = radius * 2.22;
+    let moving = false;
+    dice.forEach(({ target, seed, axis, spin }, i) => {
+      const index = Math.floor(i / pairs);
+      const row = Math.floor(index / cols);
+      const rowLength = Math.min(cols, count - row * cols);
+      const col = ((index % cols) - rowLength / 2) * pairs + (i % pairs) + 0.5;
+      const endX = col * spacing;
+      const endY = ((rows - 1) / 2 - row) * spacing;
+      // Keep a lane for each die in a row, with alternate rows entering
+      // from opposite edges. The leading die rebounds at the rail.
+      const lane = dice[row * cols * pairs]!.seed;
+      const t = rolling
+        ? T.MathUtils.clamp(
+            (now - start.current! - lane * 120) / (1390 + lane * 260),
+            0,
+            1,
+          )
+        : 1;
+      moving ||= t < 1;
+      const extent = ((rowLength * pairs - 1) * spacing) / 2;
+      const direction = row % 2 ? -1 : 1;
+      const launch = -direction * (width / 2 + radius + extent);
+      const rail = direction * (width / 2 - radius - extent);
+      const bank = 0.49 + lane * 0.1;
+      const before = t / bank;
+      const offset =
+        t < bank
+          ? T.MathUtils.lerp(launch, rail, before * (1.25 - 0.25 * before))
+          : rail * ((1 - t) / (1 - bank)) ** 2;
+      const x = endX + offset;
+      const y =
+        endY + (seed - 0.5) * (height / rows - 2 * radius) * (1 - t) ** 2;
+      // Successive parabolic flights shorten as energy dissipates.
+      let lift = 0;
+      for (const [from, to] of [
+        [0, 0.42],
+        [0.42, 0.69],
+        [0.69, 0.86],
+        [0.86, 0.96],
+        [0.96, 1],
+      ] as const) {
+        if (t >= from && t < to) lift = 22 * (t - from) * (to - t);
       }
-    }, 5000);
-    return () => { if (timerRef.current) clearTimeout(timerRef.current); };
-  }, [startedAt, onSettled]);
-
-  const handleDieSleep = useCallback(() => {
-    if (settledRef.current) return;
-    asleepCount.current += 1;
-    if (asleepCount.current >= count) {
-      settledRef.current = true;
-      if (timerRef.current) clearTimeout(timerRef.current);
-      onSettled();
-    }
-  }, [count, onSettled]);
-
-  return handleDieSleep;
-}
-
-function SceneContent({ dieType, count, dieValues, startedAt, onSettled }: DiceSceneProps & { onSettled: () => void }) {
-  const handleDieSleep = useSettleDetection(count, startedAt, onSettled);
-
+      const mesh = group.current!.children[2 * i]!;
+      const shade = group.current!.children[2 * i + 1]!;
+      const angle = offset / Math.max(radius, width / 22);
+      spin.setFromAxisAngle(
+        axis,
+        angle - direction * (1 - t) ** 2 * Math.PI * (2 + seed),
+      );
+      mesh.quaternion.copy(spin).multiply(target);
+      mesh.scale.setScalar(radius * (1 + lift * 0.19));
+      mesh.position.set(x, y + lift * radius * 0.4, 200 + lift * 150 + i);
+      shade.position.set(
+        x + radius * (0.09 + lift * 0.35),
+        y - radius * (0.18 + lift * 0.28),
+        0,
+      );
+      shade.scale.setScalar(radius * (2.6 + lift));
+      (shade as T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>).material.opacity =
+        1 - lift * 0.6;
+    });
+    if (moving) invalidate();
+    else if (rolling) onSettled();
+  });
   return (
     <>
-      <CameraSetup />
-      <Lights />
-      <Physics gravity={[0, -9.81, 0]} key={`physics-${startedAt}`}>
-        <Arena />
-        {Array.from({ length: count }, (_, i) => (
-          <DieMesh
-            key={`${i}-${startedAt}`}
-            dieType={dieType}
-            faceValue={dieValues[i] ?? Math.ceil(Math.random() * getSides(dieType))}
-            index={i}
-            totalDice={count}
-            onSleep={handleDieSleep}
-          />
-        ))}
-      </Physics>
+      <ambientLight intensity={1.12} />
+      <directionalLight
+        position={[-4, 6, 7]}
+        intensity={2.45}
+        color="#fff2db"
+      />
+      <directionalLight
+        position={[5, -2, 2]}
+        intensity={1.55}
+        color="#92baff"
+      />
+      <group ref={group}>
+        {dice.flatMap(({ model }, i) => [
+          <mesh
+            key={'die' + i}
+            geometry={model.geometry}
+            material={model.material}
+            dispose={null}
+          />,
+          <mesh key={'shadow' + i}>
+            <planeGeometry />
+            <meshBasicMaterial map={shadow} transparent depthWrite={false} />
+          </mesh>,
+        ])}
+      </group>
     </>
   );
 }
 
-export function DiceScene(props: DiceSceneProps) {
-  const [ready, setReady] = useState(false);
-
-  // Signal ready once the canvas has rendered its first frame
-  useEffect(() => {
-    if (!ready) {
-      setReady(true);
-      props.onReady?.();
-    }
-  }, [ready, props.onReady]);
-
-  // Signal unmount
-  useEffect(() => {
-    return () => {
-      props.onUnmount?.();
-    };
-  }, [props.onUnmount]);
-
+export function DiceScene(props: Props) {
   return (
     <Canvas
-      style={{ width: '100%', height: '100%' }}
-      camera={{ fov: 45, near: 0.1, far: 100 }}
+      orthographic
+      camera={{ position: [0, 0, 1000], near: 1, far: 1500 }}
+      frameloop="demand"
       dpr={[1, 2]}
-      gl={{ alpha: true }}
+      gl={{ alpha: true, antialias: true, toneMapping: T.NoToneMapping }}
     >
-      <SceneContent {...props} />
+      <Table {...props} />
     </Canvas>
   );
 }
